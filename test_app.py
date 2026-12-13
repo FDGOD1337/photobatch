@@ -1,14 +1,90 @@
-import tempfile,unittest
+import csv
+import tempfile
+import unittest
 from pathlib import Path
+from unittest.mock import patch
 from PIL import Image
-from app import process
+from app import process, main
+
+
 class Tests(unittest.TestCase):
- def setUp(self): self.tmp=tempfile.TemporaryDirectory();self.p=Path(self.tmp.name)
- def tearDown(self): self.tmp.cleanup()
- def test_photo(self):
-  src=self.p/'in';src.mkdir();Image.new('RGBA',(400,200),(255,0,0,128)).save(src/'a.png');(src/'bad.jpg').write_bytes(b'bad');rows=process(src,self.p/'out',500,50);self.assertEqual(rows[0][-1],'ok');self.assertNotEqual(rows[1][-1],'ok')
-  with Image.open(self.p/'out/a.png') as im:
-   self.assertEqual(im.size,(500,500));self.assertEqual(im.getpixel((0,0)),(255,255,255));self.assertEqual(im.getpixel((250,250)),(255,127,127))
- def test_photo_collision(self):
-  src=self.p/'in';src.mkdir();(src/'a.png').touch();(src/'a.jpg').touch()
-  with self.assertRaises(FileExistsError):process(src,self.p/'out')
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.p = Path(self.tmp.name)
+        self.src = self.p / 'in'
+        self.src.mkdir()
+        self.out = self.p / 'out'
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_photo(self):
+        source = self.src / 'a.png'
+        Image.new('RGBA', (400, 200), (255, 0, 0, 128)).save(source)
+        original = source.read_bytes()
+        (self.src / 'bad.jpg').write_bytes(b'bad')
+        rows = process(self.src, self.out, 500, 50)
+        self.assertEqual(rows[0][-1], 'ok')
+        self.assertNotEqual(rows[1][-1], 'ok')
+        self.assertEqual(source.read_bytes(), original)
+        with Image.open(self.out / 'a.png') as im:
+            self.assertEqual(im.size, (500, 500))
+            self.assertEqual(im.getpixel((0, 0)), (255, 255, 255))
+            self.assertEqual(im.getpixel((250, 250)), (255, 127, 127))
+
+    def test_photo_collision(self):
+        (self.src / 'a.png').touch()
+        (self.src / 'a.jpg').touch()
+        with self.assertRaises(FileExistsError):
+            process(self.src, self.out)
+
+    def test_all_corrupt_cli(self):
+        (self.src / 'bad.jpg').write_bytes(b'bad')
+        self.assertEqual(main([str(self.src), str(self.out)]), 1)
+        with (self.out / 'report.csv').open(encoding='utf-8-sig') as stream:
+            self.assertTrue(next(csv.DictReader(stream))['status'].startswith('error:'))
+        self.assertFalse((self.out / 'bad.png').exists())
+
+    def test_empty_cli(self):
+        self.assertEqual(main([str(self.src), str(self.out)]), 2)
+
+    def test_partial_cli(self):
+        Image.new('RGB', (100, 100)).save(self.src / 'a.png')
+        (self.src / 'bad.jpg').write_bytes(b'bad')
+        self.assertEqual(main([str(self.src), str(self.out)]), 1)
+        self.assertTrue((self.out / 'a.png').exists())
+
+    def test_success_cli(self):
+        Image.new('RGB', (100, 100)).save(self.src / 'a.png')
+        self.assertEqual(main([str(self.src), str(self.out)]), 0)
+
+    def test_existing_case_insensitive(self):
+        Image.new('RGB', (100, 100)).save(self.src / 'a.png')
+        self.out.mkdir()
+        target = self.out / 'A.PNG'
+        target.write_bytes(b'original')
+        with self.assertRaises(FileExistsError):
+            process(self.src, self.out)
+        self.assertEqual(target.read_bytes(), b'original')
+
+    def test_partial_output_cleanup(self):
+        Image.new('RGB', (100, 100)).save(self.src / 'a.png')
+        def fail_save(self, fp, *args, **kwargs):
+            fp.write(b'partial')
+            raise OSError('disk error')
+        with patch.object(Image.Image, 'save', fail_save):
+            rows = process(self.src, self.out)
+        self.assertNotEqual(rows[0][-1], 'ok')
+        self.assertFalse((self.out / 'a.png').exists())
+
+    def test_exif_orientation(self):
+        im = Image.new('RGB', (100, 200))
+        exif = im.getexif()
+        exif[274] = 6
+        im.save(self.src / 'a.jpg', exif=exif)
+        rows = process(self.src, self.out, 500, 50)
+        self.assertEqual(rows[0][2], '(200, 100)')
+
+
+if __name__ == '__main__':
+    unittest.main()
