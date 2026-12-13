@@ -1,25 +1,76 @@
-import argparse,csv
+import argparse
+import csv
+import sys
+import warnings
 from pathlib import Path
-from PIL import Image,ImageOps
+from PIL import Image, ImageOps
 
-def process(source,out,size=1000,padding=80):
-    if not 0<=padding<size/2 or size>8000: raise ValueError('Неверные размеры')
-    source=Path(source);out=Path(out);out.mkdir(parents=True,exist_ok=True)
-    if source.resolve()==out.resolve(): raise ValueError('Выберите отдельную папку')
-    images=sorted(p for p in source.iterdir() if p.is_file() and p.suffix.lower() in ('.png','.jpg','.jpeg','.webp'))
-    names=[p.stem+'.png' for p in images]
-    if len({n.casefold() for n in names})!=len(names) or any((out/n).exists() for n in names) or (out/'report.csv').exists(): raise FileExistsError('Конфликт выходных имён')
-    rows=[]
-    for p,name in zip(images,names):
-        try:
-            with Image.open(p) as raw:
-                im=ImageOps.exif_transpose(raw).convert('RGBA');orig=im.size
-                im.thumbnail((size-2*padding,size-2*padding),Image.Resampling.LANCZOS)
-                canvas=Image.new('RGB',(size,size),'white');canvas.paste(im,((size-im.width)//2,(size-im.height)//2),im);canvas.save(out/name,'PNG')
-                rows.append([p.name,name,str(orig),str(im.size),'ok'])
-        except (OSError,ValueError) as e: rows.append([p.name,'','','',str(e)])
-    with (out/'report.csv').open('w',encoding='utf-8-sig',newline='') as f:
-        w=csv.writer(f);w.writerow(['source','output','original','content','status']);w.writerows(rows)
+
+def process(source, out, size=1000, padding=80):
+    if not 0 <= padding < size / 2 or size > 8000:
+        raise ValueError('Неверные размеры')
+    source = Path(source).resolve(strict=True)
+    out = Path(out)
+    if not source.is_dir() or source == out.resolve():
+        raise ValueError('Выберите отдельные исходную и выходную папки')
+    images = sorted(p for p in source.iterdir() if p.is_file() and not p.is_symlink()
+                    and p.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp'))
+    if not images:
+        raise ValueError('Нет поддерживаемых изображений')
+    out.mkdir(parents=True, exist_ok=True)
+    names = [p.stem + '.png' for p in images]
+    occupied = {p.name.casefold() for p in out.iterdir()}
+    targets = [n.casefold() for n in names] + ['report.csv']
+    if len(set(targets)) != len(targets) or occupied.intersection(targets):
+        raise FileExistsError('Конфликт выходных имён')
+    rows = []
+    with (out / 'report.csv').open('x', encoding='utf-8-sig', newline='') as stream:
+        writer = csv.writer(stream)
+        writer.writerow(['source', 'output', 'original', 'content', 'status'])
+        for p, name in zip(images, names):
+            target = out / name
+            created = False
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter('error', Image.DecompressionBombWarning)
+                    with Image.open(p) as raw:
+                        if getattr(raw, 'is_animated', False):
+                            raise ValueError('Анимированные изображения не поддерживаются')
+                        im = ImageOps.exif_transpose(raw).convert('RGBA')
+                orig = im.size
+                im.thumbnail((size - 2 * padding, size - 2 * padding), Image.Resampling.LANCZOS)
+                canvas = Image.new('RGB', (size, size), 'white')
+                canvas.paste(im, ((size - im.width) // 2, (size - im.height) // 2), im)
+                with target.open('xb') as dest:
+                    created = True
+                    canvas.save(dest, 'PNG')
+                row = [p.name, name, str(orig), str(im.size), 'ok']
+            except (OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning) as error:
+                if created:
+                    target.unlink()
+                row = [p.name, '', '', '', 'error: ' + str(error)]
+            rows.append(row)
+            writer.writerow(row)
+            stream.flush()
     return rows
-if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('source');p.add_argument('output');p.add_argument('--size',type=int,default=1000);p.add_argument('--padding',type=int,default=80);a=p.parse_args();print(process(a.source,a.output,a.size,a.padding))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument('source')
+    parser.add_argument('output')
+    parser.add_argument('--size', type=int, default=1000)
+    parser.add_argument('--padding', type=int, default=80)
+    args = parser.parse_args(argv)
+    try:
+        rows = process(args.source, args.output, args.size, args.padding)
+    except (OSError, ValueError) as error:
+        print(f'Ошибка: {error}', file=sys.stderr)
+        return 2
+    successful = sum(row[-1] == 'ok' for row in rows)
+    print(f'Обработано: {successful}/{len(rows)}. Отчёт: {Path(args.output) / "report.csv"}')
+    return 0 if successful == len(rows) else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())
