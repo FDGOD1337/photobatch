@@ -55,6 +55,15 @@ def process(source, out, size=1000, padding=80):
     return rows
 
 
+def emit(message, stream):
+    """Report status even when a redirected legacy console cannot encode Cyrillic."""
+    try:
+        print(message, file=stream)
+    except UnicodeEncodeError:
+        encoding = stream.encoding or 'ascii'
+        print(message.encode(encoding, errors='backslashreplace').decode(encoding), file=stream)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument('source')
@@ -65,10 +74,10 @@ def main(argv=None):
     try:
         rows = process(args.source, args.output, args.size, args.padding)
     except (OSError, ValueError) as error:
-        print(f'Ошибка: {error}', file=sys.stderr)
+        emit(f'Ошибка: {error}', sys.stderr)
         return 2
     successful = sum(row[-1] == 'ok' for row in rows)
-    print(f'Обработано: {successful}/{len(rows)}. Отчёт: {Path(args.output) / "report.csv"}')
+    emit(f'Обработано: {successful}/{len(rows)}. Отчёт: {Path(args.output) / "report.csv"}', sys.stdout)
     return 0 if successful == len(rows) else 1
 
 
