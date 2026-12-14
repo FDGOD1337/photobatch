@@ -1,10 +1,11 @@
 import csv
+import io
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 from PIL import Image
-from app import process, main
+from app import process, main, emit
 
 
 class Tests(unittest.TestCase):
@@ -76,6 +77,14 @@ class Tests(unittest.TestCase):
             rows = process(self.src, self.out)
         self.assertNotEqual(rows[0][-1], 'ok')
         self.assertFalse((self.out / 'a.png').exists())
+
+    def test_legacy_console(self):
+        raw = io.BytesIO()
+        stream = io.TextIOWrapper(raw, encoding='cp1252')
+        emit('Обработано: 1/1', stream)
+        stream.flush()
+        self.assertIn(b'1/1', raw.getvalue())
+        stream.detach()
 
     def test_exif_orientation(self):
         im = Image.new('RGB', (100, 200))
