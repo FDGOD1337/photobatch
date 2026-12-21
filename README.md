@@ -1,6 +1,12 @@
-# PhotoBatch
+# PhotoBatch · фотографии товаров для каталога
 
-Пакетная подготовка изображений для интернет-магазинов и маркетплейсов: единый размер, белый холст и CSV-отчёт. Самостоятельная демонстрация для портфолио, не оплаченный клиентский заказ. Изображения искусственные.
+Приводит фотографии разного размера к единому квадратному формату, сохраняет пропорции и записывает статус каждого файла в CSV. В демонстрации используются 24 синтетических изображения.
+
+![Исходные и готовые изображения](preview.png)
+
+Например, фотография 1600 × 800 с минимальным полем 80 пикселей поместится на белый холст 1000 × 1000. Сам товар займёт область 840 × 420. Маленькие изображения останутся исходного размера.
+
+[Обработка файлов](app.py) · [Генератор примера](build_demo.py) · [10 тестов](test_app.py)
 
 ## Возможности
 
@@ -14,9 +20,7 @@
 
 ## Демонстрация
 
-![Сравнение до и после](preview.png)
-
-24 изображения повторно обработаны локально: PNG 1000×1000, поля не менее 80 px. Контрольные суммы исходников не изменились. Пройдены 9 локальных тестов, включая повреждённые изображения, конфликт имён, ошибку записи и EXIF-ориентацию.
+24 изображения повторно обработаны локально: PNG 1000×1000, поля не менее 80 px. Контрольные суммы исходников не изменились. Пройдены 10 локальных тестов, включая повреждённые изображения, конфликт имён, ошибку записи и EXIF-ориентацию.
 
 ## Запуск
 
@@ -46,7 +50,7 @@ python app.py input output --size 1000 --padding 80
 
 PhotoBatch prepares online-shop images by converting PNG, JPEG and WebP to square PNG images on a white canvas, keeping aspect ratio without cropping or upscaling. It respects EXIF orientation, composites transparency, checks case-insensitive output collisions, avoids overwrites and produces a CSV report.
 
-This is a portfolio demonstration, not paid client work. All 24 synthetic demo images were processed again; source checksums remained unchanged. Nine local tests passed. Windows and Linux CI is configured.
+All 24 synthetic demo images were processed with unchanged source checksums. Ten local tests passed. Windows and Linux CI is configured.
 
 ```bash
 python -m pip install -r requirements.txt
