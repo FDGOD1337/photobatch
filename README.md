@@ -2,7 +2,22 @@
 
 **[Скачать PhotoBatch.exe для Windows x64](https://github.com/FDGOD1337/photobatch/releases/latest/download/PhotoBatch.exe)** · [Релиз и SHA-256](https://github.com/FDGOD1337/photobatch/releases/latest)
 
-Запустите файл двойным кликом. Устанавливать Python не нужно. Выберите папку с исходными фотографиями и отдельную папку для готовых PNG. Размер холста и поля можно изменить.
+Перетащите папку с фотографиями, задайте размер холста и поля. Проверьте кадр до и после обработки, выберите отдельную папку для результатов и нажмите «Обработать фото».
+
+Для пробного запуска нажмите **«Проверить на примере»** и выберите папку. Программа создаст внутри неё отдельную папку с тестовыми файлами. Сначала откроется предпросмотр. Для записи результата нажмите основную кнопку слева.
+
+![Светлая тема](docs/light.png)
+
+[Тёмная тема](docs/dark.png) · [Интерфейс на PySide6](desktop.py) · [Библиотеки Qt](QT-NOTICES.txt)
+
+Для переключения темы нажмите кнопку в правом верхнем углу. Выбор сохранится после закрытия программы.
+
+Для запуска окна из исходников на Python 3.12 выполните команды в папке проекта.
+
+```powershell
+python -m pip install -r requirements-desktop.txt
+python desktop.py
+```
 
 <details>
 <summary>Сборка из исходников и проверка версии</summary>
@@ -10,10 +25,10 @@
 В виртуальном окружении Windows с Python 3.12 выполните команды из корня проекта.
 
 ```powershell
-python -m pip install "pyinstaller>=6.16,<7" -r requirements.txt
+python -m pip install "pyinstaller>=6.16,<7" -r requirements-desktop.txt
 python -m unittest -v
 python windows_version.py
-python -m PyInstaller --clean --noconfirm --onefile --windowed --noupx --icon assets/app.ico --add-data "assets/app.ico:assets" --version-file build/version.txt --name PhotoBatch desktop.py
+python -m PyInstaller --clean --noconfirm --onefile --windowed --noupx --add-data "QT-NOTICES.txt:." --icon assets/app.ico --add-data "assets/app.ico:assets" --version-file build/version.txt --name PhotoBatch desktop.py
 Start-Process -Wait -PassThru .\dist\PhotoBatch.exe -ArgumentList '--self-test'
 ```
 

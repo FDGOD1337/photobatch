@@ -1,182 +1,225 @@
-"""Desktop entry point, shared with the command-line processing engine."""
-import os
-import sys
-import tempfile
-import tkinter as tk
-from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+"""PhotoBatch previews are rendered by the same routine as the PNG export."""
 
-from app import process
+from io import BytesIO
+from PIL import Image
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import QComboBox, QSizePolicy
 
-NAME = "PhotoBatch"
-HELP = "Подготовка JPG, PNG и WebP на белом холсте. Выберите отдельную пустую папку для результатов и отчёта CSV."
-ACTION = "Обработать фотографии"
-FIELDS = [
-    ("source", "Исходные фотографии", "folder", ""),
-    ("out", "Папка для готовых PNG", "folder", ""),
-    ("size", "Сторона холста в пикселях", None, "1000"),
-    ("padding", "Минимальное поле в пикселях", None, "80"),
-]
+from app import image_files, prepare, process
+from build_demo import create_samples
+from ui import box, button, label, launch
+from workspace_ui import Workspace, exercise
 
 
-def process_files(values):
-    output = Path(values["out"])
-    try:
-        size, margin = int(values["size"]), int(values["padding"])
-    except ValueError as exc:
-        raise ValueError("Укажите целое число пикселей.") from exc
-    rows = process(values["source"], output, size, margin)
-    success = sum(row[-1] == "ok" for row in rows)
-    return f"Готово — {success} из {len(rows)}. Подробности в report.csv.", output
-
-
-def check_example(folder):
-    from PIL import Image
-
-    Image.new("RGB", (400, 200), "blue").save(folder / "товар.jpg")
-    _, out = process_files(dict(source=folder, out=folder / "готово", size="100", padding="5"))
-    with Image.open(out / "товар.png") as im:
-        assert im.size == (100, 100)
-    assert (out / "report.csv").exists()
-
-
-class Window:
-    def __init__(self, root):
-        self.root = root
-        self.busy = False
-        self.result = None
-        self.entries = {}
-        self.widgets = []
-        self.worker = ThreadPoolExecutor(max_workers=1)
-        if os.name == "nt":
-            root.iconbitmap(default=str(Path(__file__).resolve().parent / "assets" / "app.ico"))
-        root.title(NAME)
-        root.minsize(560, 360)
-        root.protocol("WM_DELETE_WINDOW", self.close)
-        box = ttk.Frame(root, padding=22)
-        box.pack(fill="both", expand=True)
-        box.columnconfigure(0, weight=1)
-        ttk.Label(box, text=NAME, font=("Segoe UI", 19, "bold")).grid(sticky="w")
-        ttk.Label(box, text=HELP, wraplength=510).grid(
-            row=1, column=0, columnspan=2, sticky="w", pady=(6, 15)
+def thumbnail(image):
+    image = (
+        image.copy()
+        if image.width <= 320 and image.height <= 320
+        else image.resize(
+            (
+                max(1, round(image.width * 320 / max(image.size))),
+                max(1, round(image.height * 320 / max(image.size))),
+            ),
+            Image.Resampling.LANCZOS,
         )
-        for i, (key, title, kind, default) in enumerate(FIELDS):
-            row = 2 + i * 2
-            ttk.Label(box, text=title).grid(row=row, column=0, sticky="w")
-            var = tk.StringVar(value=default)
-            self.entries[key] = var
-            entry = ttk.Entry(box, textvariable=var, width=58)
-            entry.grid(row=row + 1, column=0, sticky="ew", pady=(3, 12))
-            self.widgets.append(entry)
-            if kind:
-                pick = ttk.Button(box, text="Выбрать…", command=lambda k=key, t=kind: self.choose(k, t))
-                pick.grid(row=row + 1, column=1, padx=(10, 0), pady=(3, 12))
-                self.widgets.append(pick)
-        row = 2 + len(FIELDS) * 2
-        self.progress = ttk.Progressbar(box, mode="indeterminate")
-        self.progress.grid(row=row, column=0, columnspan=2, sticky="ew", pady=6)
-        self.status = ttk.Label(box, text="Заполните поля и нажмите «" + ACTION + "».", wraplength=520)
-        self.status.grid(row=row+1, column=0, columnspan=2, sticky="w", pady=(4, 12))
-        actions = ttk.Frame(box)
-        actions.grid(row=row+2, column=0, columnspan=2, sticky="ew")
-        start = ttk.Button(actions, text=ACTION, command=self.start)
-        start.pack(side="right")
-        self.widgets.append(start)
-        self.show = ttk.Button(actions, text="Открыть результат", command=self.open, state="disabled")
-        self.show.pack(side="left")
+    )
+    stream = BytesIO()
+    image.save(stream, format="PNG")
+    return stream.getvalue()
 
-    def choose(self, key, kind):
-        if kind == "folder":
-            value = filedialog.askdirectory(parent=self.root)
-        elif kind == "save":
-            value = filedialog.asksaveasfilename(
-                parent=self.root, defaultextension=".xlsx", initialfile="Сверка.xlsx",
-                filetypes=[("Книга Excel", "*.xlsx")], confirmoverwrite=False
+
+def preview_file(path, size, padding):
+    images = []
+    after, original, content = prepare(path, size, padding, lambda im: images.append(thumbnail(im)))
+    images.append(thumbnail(after))
+    return images, original, content
+
+
+class Window(Workspace):
+    name, title = "PhotoBatch", "Фотографии для каталога"
+    accents = (
+        "#C53C41",
+        "#A52930",
+        "#FFE9E8",
+        "#FFFFFF",
+        "#FF999A",
+        "#FFB6AB",
+        "#48272D",
+        "#361218",
+    )
+    fields = [
+        ("source", "Исходные фотографии", "dir", "Выбрать папку", "picture"),
+        ("out", "Папка для PNG", "dir", "Выбрать папку", "folder"),
+        ("size", "Сторона холста, пикс.", "text", "1000", ""),
+        ("padding", "Минимальное поле, пикс.", "text", "80", ""),
+    ]
+    form_title, preview_title = "Параметры", "До и после"
+    help_text = "Перетащите папку с JPG, PNG или WebP. Оригиналы останутся на месте."
+    empty_title = "Выберите папку с фотографиями"
+    empty_text = (
+        "Сравните оригинал с результатом на белом холсте. Размеры и поля можно менять до экспорта."
+    )
+    action, action_icon, preview_icon = "Обработать фото", "picture", "picture"
+
+    def build_preview(self, layout):
+        self.metrics(layout, ["В папке", "Холст, пикс.", "Мин. поле, пикс."])
+        toolbar, line = box(True)
+        self.select = QComboBox()
+        self.select.setStyleSheet("QComboBox::drop-down { width:26px; border:0; }")
+        self.select.setMinimumContentsLength(12)
+        self.select.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.select.activated.connect(self.select_image)
+        line.addWidget(self.select, 1)
+        self.index = label("", "muted")
+        line.addWidget(self.index)
+        for delta, symbol in [(-1, "left"), (1, "right")]:
+            arrow = button(
+                "",
+                lambda d=delta: self.select_image(
+                    (self.select.currentIndex() + d) % self.select.count()
+                ),
+                "square",
+                symbol,
             )
-            if value and Path(value).exists():
-                messagebox.showwarning(NAME, "Нужно новое имя. Существующие файлы не заменяются.")
-                return
-        else:
-            value = filedialog.askopenfilename(parent=self.root, filetypes=[("Данные", kind)])
-        if value:
-            self.entries[key].set(value)
+            arrow.setFixedSize(36, 36)
+            arrow.setToolTip("Предыдущее фото" if delta < 0 else "Следующее фото")
+            line.addWidget(arrow)
+        layout.addWidget(toolbar)
+        split, panels = box(True, gap=12)
+        self.images = []
+        self.labels = []
+        for title in ("Исходник", "Готовый PNG"):
+            card, content = box(kind="sub", margin=12)
+            content.addWidget(label(title, "field"))
+            picture = label()
+            picture.setAlignment(Qt.AlignCenter)
+            picture.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+            picture.setMinimumHeight(100)
+            content.addWidget(picture, 1)
+            info = label("", "small")
+            info.setAlignment(Qt.AlignCenter)
+            content.addWidget(info)
+            self.images.append(picture)
+            self.labels.append(info)
+            panels.addWidget(card, 1)
+        layout.addWidget(split, 1)
+        self.pixmaps = []
+        self.note = label("", "muted")
+        self.note.setWordWrap(True)
+        layout.addWidget(self.note)
+        self.choice = None
+        self.picking = False
 
-    def start(self):
-        values = {k: v.get().strip() for k, v in self.entries.items()}
-        if not all(values.values()):
-            messagebox.showwarning(NAME, "Заполните все поля.")
-            return
-        self.busy = True
-        for w in self.widgets:
-            w.configure(state="disabled")
-        self.show.configure(state="disabled")
-        self.status.configure(text="Обработка…")
-        self.progress.start(12)
-        self.future = self.worker.submit(process_files, values)
-        self.root.after(100, self.poll)
+    def changed(self):
+        self.choice = None
+        self.picking = False
+        super().changed()
 
-    def poll(self):
-        if not self.future.done():
-            self.root.after(100, self.poll)
+    def select_image(self, index):
+        if self.busy or not self.preview:
             return
-        self.busy = False
-        self.progress.stop()
-        for w in self.widgets:
-            w.configure(state="normal")
+        self.choice = self.preview[0][index]
+        self.picking = True
+        self.saved = self.output
+        self.submit(False)
+
+    def ready(self):
+        return self.inputs["source"].path is not None
+
+    def values(self):
+        return dict(super().values(), choice=self.choice)
+
+    def render(self):
+        files, chosen, detail, warning = self.preview
+        if self.picking:
+            self.output = self.saved
+            self.picking = False
+        self.set_stats(len(files), self.values()["size"], self.values()["padding"])
+        self.select.clear()
+        self.select.addItems([f.name for f in files])
+        self.select.setCurrentIndex(chosen)
+        self.index.setText(f"{chosen+1} / {len(files)}")
+        self.choice = files[chosen]
+        self.pixmaps = []
+        for view, info in zip(self.images, self.labels):
+            view.clear()
+            info.clear()
+        if not detail:
+            self.note.setText("Не удалось открыть выбранное фото. " + warning[:90])
+            return
+        data, orig, content = detail
+        for image in data:
+            pixmap = QPixmap()
+            pixmap.loadFromData(image)
+            self.pixmaps.append(pixmap)
+        self.labels[0].setText(f"{orig[0]} × {orig[1]} пикс.")
+        self.labels[1].setText(f"Фото на холсте  ·  {content[0]} × {content[1]}")
+        self.note.setText("Пропорции сохраняются. Маленькие снимки не увеличиваются.")
+        self.fit()
+
+    def fit(self):
+        for view, pixmap in zip(self.images, self.pixmaps):
+            view.setPixmap(pixmap.scaled(view.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "pixmaps"):
+            self.fit()
+
+    @staticmethod
+    def samples(folder):
+        create_samples(folder)
+        (folder / "input").rename(folder / "Исходные фото")
+        (folder / "Готовые фото").mkdir()
+        return dict(
+            source=folder / "Исходные фото", out=folder / "Готовые фото", size=1000, padding=80
+        )
+
+    @staticmethod
+    def execute(v, preview, write, progress):
         try:
-            message, self.result = self.future.result()
-        except Exception as exc:
-            self.status.configure(text="Не удалось завершить обработку.")
-            messagebox.showerror(NAME, str(exc) or type(exc).__name__)
-        else:
-            self.status.configure(text=message)
-            self.show.configure(state="normal")
-
-    def open(self):
+            size, padding = int(v["size"]), int(v["padding"])
+        except ValueError:
+            raise ValueError("Введите целые значения размера и поля.") from None
+        if not 1 <= size <= 8000 or not 0 <= padding < size / 2:
+            raise ValueError(
+                "Холст от 1 до 8000 пикселей. Поле должно быть меньше половины стороны."
+            )
+        files = image_files(v["source"])
+        if not files:
+            raise ValueError("В папке нет JPG, PNG или WebP.")
+        if write:
+            if preview[0] != files:
+                raise ValueError("Состав папки изменился. Обновите просмотр.")
+            rows = process(v["source"], v["out"], size, padding, progress=progress)
+            done = sum(r[-1] == "ok" for r in rows)
+            return preview, v["out"], f"Обработано {done} из {len(rows)}. Подробности в report.csv."
+        chosen = files.index(v["choice"]) if v["choice"] in files else 0
+        warning = ""
         try:
-            if self.result and self.result.exists():
-                os.startfile(self.result)
-            else:
-                messagebox.showerror(NAME, "Результат был перемещён или удалён.")
-        except OSError as exc:
-            messagebox.showerror(NAME, str(exc))
-
-    def close(self):
-        if self.busy:
-            messagebox.showinfo(NAME, "Дождитесь окончания обработки.")
-            return
-        self.worker.shutdown(wait=False)
-        self.root.destroy()
-
-
-def self_test():
-    root = tk.Tk()
-    root.withdraw()
-    window = Window(root)
-    try:
-        root.update()
-        assert root.title() == NAME
-        with tempfile.TemporaryDirectory(prefix="Тест-") as temp:
-            check_example(Path(temp))
-    finally:
-        window.close()
+            detail = preview_file(files[chosen], size, padding)
+        except (
+            OSError,
+            ValueError,
+            Image.DecompressionBombWarning,
+            Image.DecompressionBombError,
+        ) as exc:
+            detail, warning = None, str(exc)
+        return (
+            (files, chosen, detail, warning),
+            None,
+            "Для проверки остальных фотографий используйте стрелки.",
+        )
 
 
-def checked_test(check):
-    """Avoid an unhandled GUI error dialog on a headless CI worker."""
-    try:
-        check()
-    except Exception:
-        import traceback
-        Path("self-test-error.txt").write_text(traceback.format_exc(), encoding="utf-8")
-        raise SystemExit(1)
+def verify(win):
+    assert len(win.preview[0]) == 24 and len(win.pixmaps) == 2
+    assert all(not p.isNull() for p in win.pixmaps)
+    assert (win.output / "report.csv").is_file()
+    with Image.open(win.output / "item_01.png") as image:
+        assert image.size == (1000, 1000)
 
 
 if __name__ == "__main__":
-    if "--self-test" in sys.argv:
-        checked_test(self_test)
-    else:
-        main = tk.Tk()
-        Window(main)
-        main.mainloop()
+    launch(Window, lambda app: exercise(app, Window, verify))

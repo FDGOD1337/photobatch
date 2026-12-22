@@ -6,15 +6,35 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 
-def process(source, out, size=1000, padding=80):
+def prepare(p, size, padding, before=None):
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', Image.DecompressionBombWarning)
+        with Image.open(p) as raw:
+            if getattr(raw, 'is_animated', False):
+                raise ValueError('Анимированные изображения не поддерживаются')
+            im = ImageOps.exif_transpose(raw).convert('RGBA')
+    orig = im.size
+    if before is not None:
+        before(im)
+    im.thumbnail((size - 2 * padding, size - 2 * padding), Image.Resampling.LANCZOS)
+    canvas = Image.new('RGB', (size, size), 'white')
+    canvas.paste(im, ((size - im.width) // 2, (size - im.height) // 2), im)
+    return canvas, orig, im.size
+
+
+def image_files(source):
+    return sorted(p for p in source.iterdir() if p.is_file() and not p.is_symlink()
+                  and p.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp'))
+
+
+def process(source, out, size=1000, padding=80, progress=None):
     if not 0 <= padding < size / 2 or size > 8000:
         raise ValueError('Неверные размеры')
     source = Path(source).resolve(strict=True)
     out = Path(out)
     if not source.is_dir() or source == out.resolve():
         raise ValueError('Выберите отдельные исходную и выходную папки')
-    images = sorted(p for p in source.iterdir() if p.is_file() and not p.is_symlink()
-                    and p.suffix.lower() in ('.png', '.jpg', '.jpeg', '.webp'))
+    images = image_files(source)
     if not images:
         raise ValueError('Нет поддерживаемых изображений')
     out.mkdir(parents=True, exist_ok=True)
@@ -31,20 +51,11 @@ def process(source, out, size=1000, padding=80):
             target = out / name
             created = False
             try:
-                with warnings.catch_warnings():
-                    warnings.simplefilter('error', Image.DecompressionBombWarning)
-                    with Image.open(p) as raw:
-                        if getattr(raw, 'is_animated', False):
-                            raise ValueError('Анимированные изображения не поддерживаются')
-                        im = ImageOps.exif_transpose(raw).convert('RGBA')
-                orig = im.size
-                im.thumbnail((size - 2 * padding, size - 2 * padding), Image.Resampling.LANCZOS)
-                canvas = Image.new('RGB', (size, size), 'white')
-                canvas.paste(im, ((size - im.width) // 2, (size - im.height) // 2), im)
+                canvas, orig, content = prepare(p, size, padding)
                 with target.open('xb') as dest:
                     created = True
                     canvas.save(dest, 'PNG')
-                row = [p.name, name, str(orig), str(im.size), 'ok']
+                row = [p.name, name, str(orig), str(content), 'ok']
             except (OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning) as error:
                 if created:
                     target.unlink()
@@ -52,6 +63,8 @@ def process(source, out, size=1000, padding=80):
             rows.append(row)
             writer.writerow(row)
             stream.flush()
+            if progress:
+                progress(len(rows) * 100 // len(images))
     return rows
 
 
