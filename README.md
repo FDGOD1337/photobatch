@@ -1,5 +1,25 @@
 # PhotoBatch · фотографии товаров для каталога
 
+**[Скачать PhotoBatch.exe для Windows x64](https://github.com/FDGOD1337/photobatch/releases/latest/download/PhotoBatch.exe)** · [Релиз и SHA-256](https://github.com/FDGOD1337/photobatch/releases/latest)
+
+Запустите файл двойным кликом. Устанавливать Python не нужно. Выберите папку с исходными фотографиями и отдельную папку для готовых PNG. Размер холста и поля можно изменить.
+
+<details>
+<summary>Сборка из исходников и проверка версии</summary>
+
+В виртуальном окружении Windows с Python 3.12 выполните команды из корня проекта.
+
+```powershell
+python -m pip install "pyinstaller>=6.16,<7" -r requirements.txt
+python -m unittest -v
+python -m PyInstaller --clean --noconfirm --onefile --windowed --noupx --name PhotoBatch desktop.py
+Start-Process -Wait -PassThru .\dist\PhotoBatch.exe -ArgumentList '--self-test'
+```
+
+Собранный файл находится в папке dist. Успешная самопроверка возвращает код 0. При изменении VERSION в main [GitHub Actions](.github/workflows/windows.yml) собирает и проверяет EXE перед публикацией. Файл без цифровой подписи. Для сверки с SHA256SUMS.txt выполните в папке загрузки `Get-FileHash .\PhotoBatch.exe -Algorithm SHA256`.
+
+</details>
+
 Приводит фотографии разного размера к единому квадратному формату, сохраняет пропорции и записывает статус каждого файла в CSV. В демонстрации используются 24 синтетических изображения.
 
 ![Исходные и готовые изображения](preview.png)
@@ -42,7 +62,7 @@ python app.py input output --size 1000 --padding 80
 
 Выберите отдельную выходную папку, без конфликтующих файлов. Исходные файлы не изменяются. Коды завершения: 0 — все изображения обработаны; 1 — есть ошибки отдельных файлов; 2 — неверные параметры, пустая входная папка или ошибка доступа. Подробности записываются в report.csv, если пакет начал обрабатываться.
 
-Не поддерживаются анимированные изображения, ретушь, удаление фона, обработка ICC-профилей и индивидуальная проверка правил маркетплейса. Интерфейс командной строки; GUI отсутствует. Не изменяйте входную и выходную папки во время работы программы.
+Не поддерживаются анимированные изображения, ретушь, удаление фона, обработка ICC-профилей и индивидуальная проверка правил маркетплейса. Доступны графическое окно и командная строка. Не изменяйте входную и выходную папки во время работы программы.
 
 ---
 
@@ -59,4 +79,4 @@ python -m unittest -v
 python app.py input output --size 1000 --padding 80
 ```
 
-Exit codes: 0 — all images processed; 1 — individual image errors; 2 — invalid inputs or access error. Use a separate output directory. Original files are not modified. No animated images, background removal, retouching, ICC profile processing or GUI are supported. Do not modify the folders concurrently.
+Exit codes: 0 — all images processed; 1 — individual image errors; 2 — invalid inputs or access error. Use a separate output directory. Original files are not modified. Animated images, background removal, retouching and ICC profile processing are not supported. Do not modify the folders concurrently.
