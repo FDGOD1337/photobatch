@@ -37,6 +37,31 @@ def preview_file(path, size, padding):
 
 
 class Window(Workspace):
+    has_table = False
+    preset_title, preset_icon = "Фотографии", "picture"
+    preset_items = [
+        ("size", "Сторона холста, пикс.", "1000"),
+        ("padding", "Минимальное поле, пикс.", "80"),
+    ]
+    preset_hint = "Эти значения подставляются при запуске. Если вы уже ввели свои размеры в главном окне, они сохранятся для текущей задачи."
+    instructions = [
+        "Перетащите папку с фотографиями JPG, PNG или WebP.",
+        "Укажите размер холста и поля. Проверьте снимки стрелками над предпросмотром.",
+        "Выберите отдельную папку и запустите обработку. Результаты записываются в PNG и report.csv.",
+    ]
+
+    def validate_presets(self, values):
+        size, padding = values["size"], values["padding"]
+        if (
+            not size.isdecimal()
+            or not padding.isdecimal()
+            or not 1 <= int(size) <= 8000
+            or not 0 <= int(padding) < int(size) / 2
+        ):
+            raise ValueError(
+                "Сторона холста — от 1 до 8000 пикселей. Поле должно быть меньше половины стороны."
+            )
+
     name, title = "PhotoBatch", "Фотографии для каталога"
     accents = (
         "#C53C41",
