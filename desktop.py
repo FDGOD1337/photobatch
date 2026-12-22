@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QComboBox, QSizePolicy
 
 from app import image_files, prepare, process
 from build_demo import create_samples
+from scaling import dimensions
 from ui import box, button, label, launch
 from workspace_ui import Workspace, exercise
 
@@ -91,7 +92,7 @@ class Window(Workspace):
         self.metrics(layout, ["В папке", "Холст, пикс.", "Мин. поле, пикс."])
         toolbar, line = box(True)
         self.select = QComboBox()
-        self.select.setStyleSheet("QComboBox::drop-down { width:26px; border:0; }")
+        self.select.design_css = "QComboBox::drop-down { width:26px; border:0; }"
         self.select.setMinimumContentsLength(12)
         self.select.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.select.activated.connect(self.select_image)
@@ -107,7 +108,7 @@ class Window(Workspace):
                 "square",
                 symbol,
             )
-            arrow.setFixedSize(36, 36)
+            dimensions(arrow, width=36, height=36)
             arrow.setToolTip("Предыдущее фото" if delta < 0 else "Следующее фото")
             line.addWidget(arrow)
         layout.addWidget(toolbar)
@@ -120,7 +121,7 @@ class Window(Workspace):
             picture = label()
             picture.setAlignment(Qt.AlignCenter)
             picture.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
-            picture.setMinimumHeight(100)
+            dimensions(picture, min_height=100)
             content.addWidget(picture, 1)
             info = label("", "small")
             info.setAlignment(Qt.AlignCenter)
@@ -186,6 +187,12 @@ class Window(Workspace):
     def fit(self):
         for view, pixmap in zip(self.images, self.pixmaps):
             view.setPixmap(pixmap.scaled(view.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
+
+    def after_zoom(self):
+        from PySide6.QtCore import QTimer
+
+        super().after_zoom()
+        QTimer.singleShot(0, self.fit)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
