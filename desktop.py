@@ -49,6 +49,8 @@ class Window:
         self.entries = {}
         self.widgets = []
         self.worker = ThreadPoolExecutor(max_workers=1)
+        if os.name == "nt":
+            root.iconbitmap(default=str(Path(__file__).resolve().parent / "assets" / "app.ico"))
         root.title(NAME)
         root.minsize(560, 360)
         root.protocol("WM_DELETE_WINDOW", self.close)
