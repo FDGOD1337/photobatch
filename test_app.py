@@ -19,6 +19,36 @@ class Tests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_catalog_batch_with_corrupt_image(self):
+        from build_demo import create_samples
+        from PIL import ImageChops
+
+        create_samples(self.p)
+        source = self.p / 'input'
+        (source / 'broken.jpg').write_bytes(b'invalid')
+        originals = {p.name: p.read_bytes() for p in source.iterdir()}
+        process(source, self.out)
+        self.assertEqual({p.name: p.read_bytes() for p in source.iterdir()}, originals)
+        with (self.out / 'report.csv').open(encoding='utf-8-sig', newline='') as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertCountEqual((r['source'] for r in rows), originals.keys())
+        self.assertEqual(len(list(self.out.glob('*.png'))), 24)
+        white = Image.new('RGB', (1000, 1000), 'white')
+        for row in rows:
+            with self.subTest(source=row['source']):
+                if row['source'] == 'broken.jpg':
+                    self.assertTrue(row['status'].startswith('error:'))
+                    self.assertEqual(row['output'], '')
+                    continue
+                self.assertEqual(row['status'], 'ok')
+                self.assertEqual(row['output'], row['source'])
+                with Image.open(self.out / row['output']) as image:
+                    self.assertEqual(image.size, white.size)
+                    box = ImageChops.difference(image, white).getbbox()
+                    self.assertIsNotNone(box)
+                    left, top, right, bottom = box
+                    self.assertGreaterEqual(min(left, top, 1000 - right, 1000 - bottom), 80)
+
     def test_photo(self):
         source = self.src / 'a.png'
         Image.new('RGBA', (400, 200), (255, 0, 0, 128)).save(source)

@@ -1,16 +1,26 @@
 # PhotoBatch · фотографии товаров для каталога
 
-**[Скачать PhotoBatch.exe для Windows x64](https://github.com/FDGOD1337/photobatch/releases/latest/download/PhotoBatch.exe)** · [Релиз и SHA-256](https://github.com/FDGOD1337/photobatch/releases/latest)
+Готовит квадратные PNG для каталога без обрезки и растягивания. Если один снимок повреждён, программа отмечает его в CSV и продолжает обрабатывать остальные. Оригиналы остаются в исходной папке.
+
+**[Скачать PhotoBatch.exe для Windows x64](https://github.com/FDGOD1337/photobatch/releases/latest/download/PhotoBatch.exe)** · [Релиз и SHA-256](https://github.com/FDGOD1337/photobatch/releases/latest) · [![Tests](https://github.com/FDGOD1337/photobatch/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/FDGOD1337/photobatch/actions/workflows/tests.yml)
+
+[До и после](preview.png) · [Обработка файлов](app.py) · [Генератор примера](build_demo.py) · [Тесты](test_app.py)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/dark.png">
+  <img src="docs/light.png" alt="Сравнение исходной фотографии и её расположения на квадратном холсте" width="850">
+</picture>
+
+## Первые шаги
+
+Для знакомства нажмите **«Проверить на примере»** и выберите папку. Программа создаст отдельную папку с демонстрационными данными и покажет результат до записи.
 
 Перетащите папку с фотографиями, задайте размер холста и поля. Проверьте кадр до и после обработки, выберите отдельную папку для результатов и нажмите «Обработать фото».
 
-Для пробного запуска нажмите **«Проверить на примере»** и выберите папку. Программа создаст внутри неё отдельную папку с тестовыми файлами. Сначала откроется предпросмотр. Для записи результата нажмите основную кнопку слева.
+<details>
+<summary>Настройки, темы и горячие клавиши</summary>
 
-![Светлая тема](docs/light.png)
-
-[Тёмная тема](docs/dark.png) · [Интерфейс на PySide6](desktop.py) · [Библиотеки Qt](QT-NOTICES.txt)
-
-## Настройки и справка
+[Светлая тема](docs/light.png) · [Тёмная тема](docs/dark.png) · [Окно на PySide6](desktop.py) · [Библиотеки Qt](QT-NOTICES.txt)
 
 **Масштаб интерфейса** можно выбрать на верхней панели или в разделе «Основные». Доступны девять значений от 75 до 200%. Программа запоминает выбор отдельно от системного масштаба Windows. На небольшом экране появляется прокрутка.
 
@@ -23,6 +33,55 @@
 В разделе «Фотографии» задайте размер холста и минимальное поле в пикселях. Программа подставит их при следующем запуске.
 
 Нажмите `Ctrl+O` для выбора исходных данных или `Ctrl+Shift+O`, чтобы открыть результат. В настройках можно отключить автоматический предпросмотр, включить звуковой сигнал и открытие папки после обработки. Запоминание последних папок изначально выключено. При отключении сохранённые пути удаляются.
+
+</details>
+
+## Как вписать фото в квадрат
+
+Например, фотография 1600 × 800 с минимальным полем 80 пикселей поместится на белый холст 1000 × 1000. Весь кадр займёт область 840 × 420. Маленькие изображения останутся исходного размера.
+
+<details>
+<summary>Сравнить три исходных изображения с результатом</summary>
+
+![Три пропорции кадра до и после обработки](preview.png)
+
+</details>
+
+## Возможности
+
+- Принимает PNG, JPEG и WebP, сохраняет результат в PNG.
+- Сохранение пропорций без обрезки и увеличения маленьких изображений.
+- Настраиваемый размер квадратного холста и минимальные поля.
+- Учёт EXIF-ориентации, наложение прозрачности на белый фон.
+- Проверка конфликтов выходных имён без учёта регистра, защита от перезаписи.
+- Отчёт об ошибках отдельных файлов, удаление неполных результатов при ошибке записи.
+- Ненулевой код завершения, если хотя бы один файл не обработан.
+
+## Демонстрация
+
+[Тест обработки каталога](test_app.py) добавляет повреждённый JPEG к 24 демонстрационным снимкам. Он читает `report.csv`, открывает все 24 результата и проверяет размер 1000 × 1000 и поля от 80 пикселей. Исходные файлы сравниваются побайтно.
+
+## Запуск из командной строки
+
+Python 3.10+.
+
+```bash
+python -m pip install -r requirements.txt
+python build_demo.py
+python -m unittest -v
+```
+
+Демонстрация создаёт папку demo с 24 исходными и обработанными изображениями, CSV и листом сравнения. Запускайте в чистой копии проекта.
+
+Для собственных файлов замените пути в команде.
+
+```bash
+python app.py input output --size 1000 --padding 80
+```
+
+Выберите отдельную выходную папку, без конфликтующих файлов. Исходные файлы не изменяются. Код 0 означает успешную обработку, 1 — ошибки отдельных файлов, 2 — неверные параметры, пустую папку или ошибку доступа. Подробности записываются в report.csv, если пакет начал обрабатываться.
+
+Не поддерживаются анимированные изображения, ретушь, удаление фона, обработка ICC-профилей и индивидуальная проверка правил маркетплейса. Доступны графическое окно и командная строка. Не изменяйте входную и выходную папки во время работы программы.
 
 ## Запуск окна из исходников
 
@@ -58,57 +117,12 @@ gh attestation verify .\PhotoBatch.exe --repo FDGOD1337/photobatch --signer-work
 
 </details>
 
-Приводит фотографии разного размера к единому квадратному формату, сохраняет пропорции и записывает статус каждого файла в CSV. В демонстрации используются 24 синтетических изображения.
-
-![Исходные и готовые изображения](preview.png)
-
-Например, фотография 1600 × 800 с минимальным полем 80 пикселей поместится на белый холст 1000 × 1000. Сам товар займёт область 840 × 420. Маленькие изображения останутся исходного размера.
-
-[Обработка файлов](app.py) · [Генератор примера](build_demo.py) · [10 тестов](test_app.py)
-
-## Возможности
-
-- Вход: PNG, JPEG, WebP; выход: PNG.
-- Сохранение пропорций без обрезки и увеличения маленьких изображений.
-- Настраиваемый размер квадратного холста и минимальные поля.
-- Учёт EXIF-ориентации, наложение прозрачности на белый фон.
-- Проверка конфликтов выходных имён без учёта регистра, защита от перезаписи.
-- Отчёт об ошибках отдельных файлов, удаление неполных результатов при ошибке записи.
-- Ненулевой код завершения, если хотя бы один файл не обработан.
-
-## Демонстрация
-
-24 изображения повторно обработаны локально: PNG 1000×1000, поля не менее 80 px. Контрольные суммы исходников не изменились. Пройдены 10 локальных тестов, включая повреждённые изображения, конфликт имён, ошибку записи и EXIF-ориентацию.
-
-## Запуск
-
-Python 3.10+.
-
-```bash
-python -m pip install -r requirements.txt
-python build_demo.py
-python -m unittest -v
-```
-
-Демонстрация создаёт папку demo с 24 исходными и обработанными изображениями, CSV и листом сравнения. Запускайте в чистой копии проекта.
-
-Для своих файлов:
-
-```bash
-python app.py input output --size 1000 --padding 80
-```
-
-Выберите отдельную выходную папку, без конфликтующих файлов. Исходные файлы не изменяются. Коды завершения: 0 — все изображения обработаны; 1 — есть ошибки отдельных файлов; 2 — неверные параметры, пустая входная папка или ошибка доступа. Подробности записываются в report.csv, если пакет начал обрабатываться.
-
-Не поддерживаются анимированные изображения, ретушь, удаление фона, обработка ICC-профилей и индивидуальная проверка правил маркетплейса. Доступны графическое окно и командная строка. Не изменяйте входную и выходную папки во время работы программы.
-
----
-
-## English
+<details>
+<summary>English</summary>
 
 PhotoBatch prepares online-shop images by converting PNG, JPEG and WebP to square PNG images on a white canvas, keeping aspect ratio without cropping or upscaling. It respects EXIF orientation, composites transparency, checks case-insensitive output collisions, avoids overwrites and produces a CSV report.
 
-All 24 synthetic demo images were processed with unchanged source checksums. Ten local tests passed. Windows and Linux CI is configured.
+All 24 synthetic demo images were processed with unchanged source checksums. The batch test also covers a corrupt JPEG and checks all 24 outputs on Windows and Linux.
 
 ```bash
 python -m pip install -r requirements.txt
@@ -117,4 +131,6 @@ python -m unittest -v
 python app.py input output --size 1000 --padding 80
 ```
 
-Exit codes: 0 — all images processed; 1 — individual image errors; 2 — invalid inputs or access error. Use a separate output directory. Original files are not modified. Animated images, background removal, retouching and ICC profile processing are not supported. Do not modify the folders concurrently.
+Exit codes are 0 for success, 1 for individual image errors and 2 for invalid inputs or access errors. Use a separate output directory. Original files are not modified. Animated images, background removal, retouching and ICC profile processing are not supported. Do not modify the folders concurrently.
+
+</details>
