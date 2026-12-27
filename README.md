@@ -124,11 +124,13 @@ PhotoBatch prepares online-shop images by converting PNG, JPEG and WebP to squar
 
 All 24 synthetic demo images were processed with unchanged source checksums. The batch test also covers a corrupt JPEG and checks all 24 outputs on Windows and Linux.
 
+Run the commands once from a fresh project directory with Python 3.10 or later. The demo creates 24 sample images in `demo/input` and processes them in `demo/output`. The last command processes the same originals into a separate `output` folder.
+
 ```bash
 python -m pip install -r requirements.txt
 python build_demo.py
 python -m unittest -v
-python app.py input output --size 1000 --padding 80
+python app.py demo/input output --size 1000 --padding 80
 ```
 
 Exit codes are 0 for success, 1 for individual image errors and 2 for invalid inputs or access errors. Use a separate output directory. Original files are not modified. Animated images, background removal, retouching and ICC profile processing are not supported. Do not modify the folders concurrently.
